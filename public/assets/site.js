@@ -123,6 +123,154 @@ class SpatialBackground {
 }
 
 /* ══════════════════════════════════
+   HERO NEURAL NETWORK
+══════════════════════════════════ */
+class HeroNeuralNet {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    if (!this.ctx) return;
+
+    this.motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.frame = 0;
+    this.lastFrame = 0;
+    this.tick = 0;
+    this.visible = false;
+
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    new IntersectionObserver(([entry]) => {
+      this.visible = entry.isIntersecting;
+      this.syncAnimation();
+    }).observe(canvas);
+    this.motion.addEventListener('change', () => this.syncAnimation());
+    document.addEventListener('visibilitychange', () => this.syncAnimation());
+    this.resize();
+  }
+
+  resize() {
+    const { width, height } = this.canvas.getBoundingClientRect();
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.round(width * scale);
+    this.canvas.height = Math.round(height * scale);
+    this.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    this.width = width;
+    this.height = height;
+    this.signals = [];
+
+    const paddingX = Math.min(60, width * 0.13);
+    const paddingY = Math.min(40, height * 0.14);
+    this.layers = [4, 6, 8, 6, 4].map((count, layer) => Array.from({ length: count }, (_, index) => ({
+      x: paddingX + layer * (width - 2 * paddingX) / 4,
+      y: paddingY + (index + 0.5) * (height - 2 * paddingY) / count,
+      radius: 3 + Math.random() * 2,
+      phase: Math.random() * 2 * Math.PI,
+      speed: 0.02 + Math.random() * 0.02,
+      brightness: 0,
+    })));
+
+    this.connections = new Path2D();
+    for (let layer = 1; layer < this.layers.length; layer++) {
+      for (const from of this.layers[layer - 1]) {
+        for (const to of this.layers[layer]) {
+          this.connections.moveTo(from.x, from.y);
+          this.connections.lineTo(to.x, to.y);
+        }
+      }
+    }
+    this.draw();
+  }
+
+  sendSignal(from, layer) {
+    const destinations = this.layers[layer];
+    if (!destinations) return;
+    const to = destinations[Math.floor(Math.random() * destinations.length)];
+    this.signals.push({ from, to, layer, progress: 0, speed: 0.035 + Math.random() * 0.025 });
+    from.brightness = 0.7;
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.strokeStyle = 'rgba(173,198,255,.08)';
+    ctx.lineWidth = 0.55;
+    ctx.stroke(this.connections);
+
+    const completedSignals = [];
+    this.signals = this.signals.filter(signal => {
+      const { from, to, progress } = signal;
+      const trail = Math.max(0, progress - 0.18);
+      const x = from.x + (to.x - from.x) * progress;
+      const y = from.y + (to.y - from.y) * progress;
+      const trailX = from.x + (to.x - from.x) * trail;
+      const trailY = from.y + (to.y - from.y) * trail;
+      const gradient = ctx.createLinearGradient(trailX, trailY, x, y);
+      gradient.addColorStop(0, 'transparent');
+      gradient.addColorStop(1, 'rgba(173,198,255,.8)');
+      ctx.strokeStyle = gradient;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(trailX, trailY);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      this.drawDot(x, y, 7, 0.2);
+      this.drawDot(x, y, 2.5, 0.85);
+      signal.progress += signal.speed;
+      if (signal.progress < 1) return true;
+      completedSignals.push(signal);
+      return false;
+    });
+    for (const signal of completedSignals) {
+      this.sendSignal(signal.to, signal.layer + 1);
+      signal.to.brightness = 1;
+    }
+
+    for (const layer of this.layers) {
+      for (const node of layer) {
+        node.phase += node.speed;
+        node.brightness = Math.max(0, node.brightness - 0.015);
+        const pulse = (Math.sin(node.phase) + 1) / 2;
+        const alpha = Math.min(1, 0.38 + 0.23 * pulse + node.brightness);
+        this.drawDot(node.x, node.y, node.radius * 2.7, alpha * 0.12);
+        this.drawDot(node.x, node.y, node.radius + pulse * 0.8, alpha);
+      }
+    }
+  }
+
+  drawDot(x, y, radius, alpha) {
+    this.ctx.fillStyle = `rgba(173,198,255,${alpha})`;
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    this.ctx.fill();
+  }
+
+  syncAnimation() {
+    if (!this.visible || this.motion.matches || document.hidden) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      return;
+    }
+    if (!this.frame) this.frame = requestAnimationFrame(this.animate);
+  }
+
+  animate = time => {
+    this.frame = 0;
+    if (time - this.lastFrame >= 1000 / 30) {
+      this.lastFrame = time;
+      if (++this.tick % 4 === 0) {
+        for (let sample = 0; sample < 2; sample++) {
+          const layer = Math.floor(Math.random() * (this.layers.length - 1));
+          const nodes = this.layers[layer];
+          const from = nodes[Math.floor(Math.random() * nodes.length)];
+          this.sendSignal(from, layer + 1);
+        }
+      }
+      this.draw();
+    }
+    this.syncAnimation();
+  };
+}
+
+/* ══════════════════════════════════
    NAVBAR — DETACH BEHAVIOR
 ══════════════════════════════════ */
 function initNavbar() {
@@ -1065,6 +1213,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initTerminalSimulation();
   initDocumentViewer();
   initProjectFilters();
+  const heroNetwork = document.getElementById('heroNeuralCanvas');
+  if (heroNetwork) new HeroNeuralNet(heroNetwork);
 });
 const documentTitles = new Map([
   ['drdo', 'DRDO Research Internship Certificate'],

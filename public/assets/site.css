@@ -512,7 +512,7 @@ body {
 
 /* Hero Right */
 .hero-right {
-  position: relative;
+  position: relative; display: grid; gap: 16px;
   opacity: 0; animation: fu .9s var(--smooth) .3s forwards;
 }
 .hero-role-card {
@@ -525,6 +525,7 @@ body {
 }
 .role-title { font-family: var(--fd); font-size: 1.25rem; font-weight: 700; margin-bottom: 4px; }
 .role-subtitle { font-size: .875rem; color: var(--text-s); }
+.hero-network-card canvas { display: block; width: 100%; height: clamp(200px, 30vw, 350px); }
 .dot-g {
   width: 7px; height: 7px; background: var(--green);
   border-radius: 50%; flex-shrink: 0;
@@ -1127,7 +1128,6 @@ body.document-open { overflow: hidden; }
   .edu-card { padding: 28px 20px; }
   .hero-btns { flex-direction: column; margin-bottom: 0; }
   .hero-stats { margin-top: 20px; }
-  .hero-right { display: none; }
   .btn-p, .btn-g { text-align: center; justify-content: center; }
   .terminal {
     height: min(640px, 76vh) !important;
