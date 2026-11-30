@@ -160,17 +160,14 @@ class HeroNeuralNet {
     const palette = ['103,220,255', '110,190,255', '143,166,255', '174,151,255', '199,170,255'];
     const paddingX = Math.min(55, width * 0.13);
     const rowGap = height * 0.103;
-    const nodeRadius = Math.min(5, width / 74);
+    const nodeRadius = Math.min(13, width / 37, rowGap * 0.34);
     this.layers = [4, 6, 8, 6, 4].map((count, layer) => {
       const x = paddingX + layer * (width - 2 * paddingX) / 4;
       const color = palette[layer];
-      const radius = nodeRadius * (0.78 + 0.11 * Math.abs(layer - 2));
+      const radius = nodeRadius * (0.84 + 0.08 * Math.abs(layer - 2));
       return Array.from({ length: count }, (_, index) => {
         const y = height / 2 + (index - (count - 1) / 2) * rowGap;
-        const glow = this.ctx.createRadialGradient(x, y, radius, x, y, radius * 4);
-        glow.addColorStop(0, `rgba(${color},.75)`);
-        glow.addColorStop(1, `rgba(${color},0)`);
-        return { x, y, radius, color, glow, phase: Math.random() * 2 * Math.PI, brightness: 0 };
+        return this.createNeuron(x, y, radius, color, Math.min(radius * 2.45, rowGap * 0.75));
       });
     });
 
@@ -185,8 +182,49 @@ class HeroNeuralNet {
       }
     }
     this.connectionColor = this.ctx.createLinearGradient(paddingX, 0, width - paddingX, 0);
-    palette.forEach((color, layer) => this.connectionColor.addColorStop(layer / 4, `rgba(${color},.18)`));
+    palette.forEach((color, layer) => this.connectionColor.addColorStop(layer / 4, `rgba(${color},.13)`));
     this.draw();
+  }
+
+  createNeuron(x, y, radius, color, reach) {
+    const rotation = Math.random() * 2 * Math.PI;
+    const point = (angle, distance) => [x + Math.cos(angle) * distance, y + Math.sin(angle) * distance];
+    const soma = new Path2D();
+    const dendrites = new Path2D();
+    const lobes = [];
+
+    for (let branch = 0; branch < 5; branch++) {
+      const angle = rotation + branch * (2 * Math.PI / 5);
+      const length = reach * (0.82 + Math.random() * 0.18);
+      const lobe = point(angle, radius * (1.08 + Math.random() * 0.17));
+      lobes.push(lobe, point(angle + Math.PI / 5, radius * 0.7));
+
+      const bend = point(angle - 0.11, length * 0.73);
+      const joint = point(angle + 0.03, length * 0.75);
+      dendrites.moveTo(...lobe);
+      dendrites.quadraticCurveTo(...bend, ...joint);
+      dendrites.lineTo(...point(angle - 0.16, length));
+      dendrites.moveTo(...joint);
+      dendrites.quadraticCurveTo(...point(angle + 0.23, length * 0.79), ...point(angle + 0.35, length * 0.95));
+    }
+
+    // Connect the wider lobes and narrower valleys into a rounded cell body.
+    const midpoint = ([ax, ay], [bx, by]) => [(ax + bx) / 2, (ay + by) / 2];
+    soma.moveTo(...midpoint(lobes.at(-1), lobes[0]));
+    lobes.forEach((lobe, index) => {
+      soma.quadraticCurveTo(...lobe, ...midpoint(lobe, lobes[(index + 1) % lobes.length]));
+    });
+    soma.closePath();
+
+    const glowRadius = radius * 3;
+    const glow = this.ctx.createRadialGradient(x, y, radius * 0.5, x, y, glowRadius);
+    glow.addColorStop(0, `rgba(${color},.65)`);
+    glow.addColorStop(1, `rgba(${color},0)`);
+    const fill = this.ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.25, 0, x, y, radius * 1.2);
+    fill.addColorStop(0, `rgba(${color},.64)`);
+    fill.addColorStop(1, `rgba(${color},.17)`);
+
+    return { x, y, radius, color, glow, glowRadius, fill, soma, dendrites, phase: rotation, brightness: 0 };
   }
 
   sendSignal(from, layer) {
@@ -207,6 +245,8 @@ class HeroNeuralNet {
   draw() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = this.connectionColor;
     ctx.lineWidth = 0.7;
     ctx.stroke(this.connections);
@@ -242,19 +282,24 @@ class HeroNeuralNet {
 
     for (const layer of this.layers) {
       for (const node of layer) {
-        const { x, y, color, glow } = node;
+        const { x, y, color, radius } = node;
         node.phase += 0.035;
         node.brightness = Math.max(0, node.brightness - 0.033);
         const pulse = (Math.sin(node.phase) + 1) / 2;
-        const radius = node.radius * (1 + 0.13 * node.brightness);
-        const alpha = Math.min(1, 0.68 + 0.16 * pulse + 0.25 * node.brightness);
-        ctx.globalAlpha = 0.32 + node.brightness * 0.48;
-        this.drawDot(x, y, node.radius * 4, glow);
+        ctx.globalAlpha = 0.28 + pulse * 0.12 + node.brightness * 0.36;
+        this.drawDot(x, y, node.glowRadius, node.glow);
         ctx.globalAlpha = 1;
-        this.drawDot(x, y, radius + 1.8, `rgba(${color},.34)`);
-        this.drawDot(x, y, radius + 0.9, '#111a32');
-        this.drawDot(x, y, radius, `rgba(${color},${alpha})`);
-        this.drawDot(x - radius * 0.19, y - radius * 0.2, radius * 0.37, 'rgba(241,247,255,.94)');
+        ctx.strokeStyle = `rgba(${color},${0.48 + node.brightness * 0.36})`;
+        ctx.lineWidth = Math.max(0.8, radius * 0.105);
+        ctx.stroke(node.dendrites);
+        ctx.fillStyle = '#10182c';
+        ctx.fill(node.soma);
+        ctx.fillStyle = node.fill;
+        ctx.fill(node.soma);
+        ctx.strokeStyle = `rgba(${color},${0.72 + node.brightness * 0.23})`;
+        ctx.stroke(node.soma);
+        this.drawDot(x - radius * 0.1, y - radius * 0.09, radius * 0.34, `rgba(${color},.85)`);
+        this.drawDot(x - radius * 0.22, y - radius * 0.21, radius * 0.15, 'rgba(241,247,255,.94)');
       }
     }
   }
