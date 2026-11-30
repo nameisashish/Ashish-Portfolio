@@ -157,26 +157,35 @@ class HeroNeuralNet {
     this.height = height;
     this.signals = [];
 
-    const paddingX = Math.min(60, width * 0.13);
-    const paddingY = Math.min(40, height * 0.14);
-    this.layers = [4, 6, 8, 6, 4].map((count, layer) => Array.from({ length: count }, (_, index) => ({
-      x: paddingX + layer * (width - 2 * paddingX) / 4,
-      y: paddingY + (index + 0.5) * (height - 2 * paddingY) / count,
-      radius: 3 + Math.random() * 2,
-      phase: Math.random() * 2 * Math.PI,
-      speed: 0.02 + Math.random() * 0.02,
-      brightness: 0,
-    })));
+    const palette = ['103,220,255', '110,190,255', '143,166,255', '174,151,255', '199,170,255'];
+    const paddingX = Math.min(55, width * 0.13);
+    const rowGap = height * 0.103;
+    const nodeRadius = Math.min(5, width / 74);
+    this.layers = [4, 6, 8, 6, 4].map((count, layer) => {
+      const x = paddingX + layer * (width - 2 * paddingX) / 4;
+      const color = palette[layer];
+      const radius = nodeRadius * (0.78 + 0.11 * Math.abs(layer - 2));
+      return Array.from({ length: count }, (_, index) => {
+        const y = height / 2 + (index - (count - 1) / 2) * rowGap;
+        const glow = this.ctx.createRadialGradient(x, y, radius, x, y, radius * 4);
+        glow.addColorStop(0, `rgba(${color},.75)`);
+        glow.addColorStop(1, `rgba(${color},0)`);
+        return { x, y, radius, color, glow, phase: Math.random() * 2 * Math.PI, brightness: 0 };
+      });
+    });
 
     this.connections = new Path2D();
     for (let layer = 1; layer < this.layers.length; layer++) {
       for (const from of this.layers[layer - 1]) {
         for (const to of this.layers[layer]) {
+          const step = (to.x - from.x) / 3;
           this.connections.moveTo(from.x, from.y);
-          this.connections.lineTo(to.x, to.y);
+          this.connections.bezierCurveTo(from.x + step, from.y, to.x - step, to.y, to.x, to.y);
         }
       }
     }
+    this.connectionColor = this.ctx.createLinearGradient(paddingX, 0, width - paddingX, 0);
+    palette.forEach((color, layer) => this.connectionColor.addColorStop(layer / 4, `rgba(${color},.18)`));
     this.draw();
   }
 
@@ -184,36 +193,43 @@ class HeroNeuralNet {
     const destinations = this.layers[layer];
     if (!destinations) return;
     const to = destinations[Math.floor(Math.random() * destinations.length)];
-    this.signals.push({ from, to, layer, progress: 0, speed: 0.035 + Math.random() * 0.025 });
+    this.signals.push({ from, to, layer, progress: 0, speed: 0.028 + Math.random() * 0.012 });
     from.brightness = 0.7;
+  }
+
+  connectionPoint(from, to, progress) {
+    return {
+      x: from.x + (to.x - from.x) * progress,
+      y: from.y + (to.y - from.y) * progress * progress * (3 - 2 * progress),
+    };
   }
 
   draw() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
-    ctx.strokeStyle = 'rgba(173,198,255,.08)';
-    ctx.lineWidth = 0.55;
+    ctx.strokeStyle = this.connectionColor;
+    ctx.lineWidth = 0.7;
     ctx.stroke(this.connections);
 
     const completedSignals = [];
     this.signals = this.signals.filter(signal => {
       const { from, to, progress } = signal;
-      const trail = Math.max(0, progress - 0.18);
-      const x = from.x + (to.x - from.x) * progress;
-      const y = from.y + (to.y - from.y) * progress;
-      const trailX = from.x + (to.x - from.x) * trail;
-      const trailY = from.y + (to.y - from.y) * trail;
-      const gradient = ctx.createLinearGradient(trailX, trailY, x, y);
-      gradient.addColorStop(0, 'transparent');
-      gradient.addColorStop(1, 'rgba(173,198,255,.8)');
+      const trailProgress = Math.max(0, progress - 0.32);
+      const head = this.connectionPoint(from, to, progress);
+      const tail = this.connectionPoint(from, to, trailProgress);
+      const bend = this.connectionPoint(from, to, (progress + trailProgress) / 2);
+      const gradient = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+      gradient.addColorStop(0, `rgba(${from.color},0)`);
+      gradient.addColorStop(1, `rgba(${to.color},.94)`);
       ctx.strokeStyle = gradient;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(trailX, trailY);
-      ctx.lineTo(x, y);
+      ctx.moveTo(tail.x, tail.y);
+      ctx.lineTo(bend.x, bend.y);
+      ctx.lineTo(head.x, head.y);
       ctx.stroke();
-      this.drawDot(x, y, 7, 0.2);
-      this.drawDot(x, y, 2.5, 0.85);
+      this.drawDot(head.x, head.y, 5, `rgba(${to.color},.25)`);
+      this.drawDot(head.x, head.y, 2, '#eef6ff');
       signal.progress += signal.speed;
       if (signal.progress < 1) return true;
       completedSignals.push(signal);
@@ -226,18 +242,25 @@ class HeroNeuralNet {
 
     for (const layer of this.layers) {
       for (const node of layer) {
-        node.phase += node.speed;
-        node.brightness = Math.max(0, node.brightness - 0.015);
+        const { x, y, color, glow } = node;
+        node.phase += 0.035;
+        node.brightness = Math.max(0, node.brightness - 0.033);
         const pulse = (Math.sin(node.phase) + 1) / 2;
-        const alpha = Math.min(1, 0.38 + 0.23 * pulse + node.brightness);
-        this.drawDot(node.x, node.y, node.radius * 2.7, alpha * 0.12);
-        this.drawDot(node.x, node.y, node.radius + pulse * 0.8, alpha);
+        const radius = node.radius * (1 + 0.13 * node.brightness);
+        const alpha = Math.min(1, 0.68 + 0.16 * pulse + 0.25 * node.brightness);
+        ctx.globalAlpha = 0.32 + node.brightness * 0.48;
+        this.drawDot(x, y, node.radius * 4, glow);
+        ctx.globalAlpha = 1;
+        this.drawDot(x, y, radius + 1.8, `rgba(${color},.34)`);
+        this.drawDot(x, y, radius + 0.9, '#111a32');
+        this.drawDot(x, y, radius, `rgba(${color},${alpha})`);
+        this.drawDot(x - radius * 0.19, y - radius * 0.2, radius * 0.37, 'rgba(241,247,255,.94)');
       }
     }
   }
 
-  drawDot(x, y, radius, alpha) {
-    this.ctx.fillStyle = `rgba(173,198,255,${alpha})`;
+  drawDot(x, y, radius, fill) {
+    this.ctx.fillStyle = fill;
     this.ctx.beginPath();
     this.ctx.arc(x, y, radius, 0, 2 * Math.PI);
     this.ctx.fill();
@@ -256,13 +279,11 @@ class HeroNeuralNet {
     this.frame = 0;
     if (time - this.lastFrame >= 1000 / 30) {
       this.lastFrame = time;
-      if (++this.tick % 4 === 0) {
-        for (let sample = 0; sample < 2; sample++) {
-          const layer = Math.floor(Math.random() * (this.layers.length - 1));
-          const nodes = this.layers[layer];
-          const from = nodes[Math.floor(Math.random() * nodes.length)];
-          this.sendSignal(from, layer + 1);
-        }
+      if (++this.tick % 9 === 0) {
+        const layer = Math.floor(Math.random() * 2);
+        const nodes = this.layers[layer];
+        const from = nodes[Math.floor(Math.random() * nodes.length)];
+        this.sendSignal(from, layer + 1);
       }
       this.draw();
     }

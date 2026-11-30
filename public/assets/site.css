@@ -525,6 +525,13 @@ body {
 }
 .role-title { font-family: var(--fd); font-size: 1.25rem; font-weight: 700; margin-bottom: 4px; }
 .role-subtitle { font-size: .875rem; color: var(--text-s); }
+.hero-network-card {
+  background:
+    radial-gradient(ellipse at 18% 48%, rgba(47,141,213,.16), transparent 57%),
+    radial-gradient(ellipse at 84% 60%, rgba(141,97,232,.15), transparent 62%),
+    rgba(10,15,33,.8);
+  pointer-events: none;
+}
 .hero-network-card canvas { display: block; width: 100%; height: clamp(200px, 30vw, 350px); }
 .dot-g {
   width: 7px; height: 7px; background: var(--green);
