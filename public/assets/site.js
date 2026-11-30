@@ -501,7 +501,7 @@ function initTerminalSimulation() {
   // Virtual Files Database
   const virtualFiles = {
     'about_me.txt': `# Ashish Kishore - Research Portfolio Summary
-Role: Decision Scientist at Mu Sigma
+Role: Decision Scientist - 1 at Mu Sigma
 Education: Electronics & Telecommunication Engineering, BIT Bangalore
 
 [Research Publications Overview]
@@ -510,7 +510,7 @@ Education: Electronics & Telecommunication Engineering, BIT Bangalore
   Clinical Decision Support Systems, and Real-Time Embedded AI.
 
 [Core Experience]
-1. Mu Sigma - Decision Scientist: Multi-agent optimization and data intelligence.
+1. Mu Sigma - Decision Scientist - 1: Multi-agent optimization and data intelligence.
 2. DRDO LRDE - Research Intern: Fire Control Radar target tracking attention networks.
 3. ISRO URSC - Research Intern: Assembly, testing, and satellite telemetry.
 
@@ -919,7 +919,7 @@ Type '<span class="log-green">help</span>' for system commands, or '<span class=
    - Assembly and Integration Testing
    - Topic: Space electronics telemetry protocols
 
-3. <span class="log-yellow">Mu Sigma Inc. (Decision Scientist)</span>
+3. <span class="log-yellow">Mu Sigma Inc. (Decision Scientist - 1)</span>
    - Multi-agent AI optimization
 `;
             break;
